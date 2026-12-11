@@ -1,0 +1,31 @@
+{
+	"name": "market-open-orders",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Order intake that survives the 09:00 market-open burst (portfolio project)",
+	"type": "module",
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"db:up": "docker compose up -d --wait db",
+		"db:down": "docker compose down",
+		"db:migrate": "node scripts/migrate.ts",
+		"start": "node src/server.ts",
+		"test": "vitest run",
+		"typecheck": "tsc",
+		"lint": "biome check .",
+		"check": "npm run typecheck && npm run lint && npm test"
+	},
+	"dependencies": {
+		"fastify": "5.12.9",
+		"pg": "8.23.1"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"@types/node": "24.19.5",
+		"@types/pg": "8.23.1",
+		"typescript": "7.0.2",
+		"vitest": "5.1.2"
+	}
+}

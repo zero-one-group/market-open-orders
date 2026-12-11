@@ -1,0 +1,23 @@
+name: market-open-orders
+
+services:
+  db:
+    # Same image and digest as other local projects, so no new pull is needed.
+    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: orders
+    ports:
+      # 5432 and 55432 are used by other local projects (ADR 0002).
+      - "127.0.0.1:${DB_PORT:-55433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d orders"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - db-data:/var/lib/postgresql
+
+volumes:
+  db-data:
