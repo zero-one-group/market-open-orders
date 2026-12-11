@@ -100,6 +100,20 @@ export class Dispatcher {
 			void this.stop();
 		});
 		this.lockClient = client;
+		await this.recoverInterruptedSends();
+	}
+
+	// An order left in DISPATCHING means a previous worker stopped mid-send:
+	// it may or may not have reached the exchange. Treat it as UNKNOWN so it
+	// is resolved by lookup, never blindly resent. Safe only because we now
+	// hold the single-worker lock.
+	private async recoverInterruptedSends(): Promise<void> {
+		await this.pool.query(
+			`UPDATE orders
+			 SET status = 'UNKNOWN', last_error = 'worker restarted mid-send',
+			     next_attempt_at = now(), updated_at = now()
+			 WHERE status = 'DISPATCHING'`,
+		);
 	}
 
 	/** Runs ticks until stop(). */
