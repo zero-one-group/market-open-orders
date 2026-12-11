@@ -76,6 +76,21 @@ function pgErrorCode(err: unknown): string | undefined {
 
 class AccountNotFound extends Error {}
 
+const getOrderSchema = {
+	headers: {
+		type: "object",
+		required: ["x-user-id"],
+		properties: {
+			"x-user-id": { type: "string", pattern: "^[A-Za-z0-9_-]{1,64}$" },
+		},
+	},
+	params: {
+		type: "object",
+		required: ["orderId"],
+		properties: { orderId: { type: "string", pattern: "^[1-9][0-9]{0,17}$" } },
+	},
+} as const;
+
 // Same order body → same hash. Field order is fixed so key order in the
 // client's JSON doesn't matter.
 export function requestHash(body: SubmitBody): string {
@@ -190,6 +205,22 @@ export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
 				}
 				throw err;
 			}
+		},
+	);
+
+	// Status lookup. Scoped to the caller: someone else's order is "not found",
+	// so order IDs can't be used to probe other users.
+	app.get<{ Params: { orderId: string }; Headers: { "x-user-id": string } }>(
+		"/orders/:orderId",
+		{ schema: getOrderSchema },
+		async (req, reply) => {
+			const { rows } = await pool.query<OrderRow>(
+				`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1 AND user_id = $2`,
+				[req.params.orderId, req.headers["x-user-id"]],
+			);
+			const row = rows[0];
+			if (!row) return reply.code(404).send({ error: "order_not_found" });
+			return toOrderView(row);
 		},
 	);
 }
