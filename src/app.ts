@@ -13,6 +13,9 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 				// Fastify's default silently deletes properties the schema doesn't
 				// allow. For orders that turned side=SELL into a buy: refuse instead.
 				removeAdditional: false,
+				// Fastify's default converts types ("100" → 100, true → 1, [100] →
+				// 100, null → 0). Money input must arrive as the type it claims.
+				coerceTypes: false,
 			},
 		},
 	});
