@@ -223,4 +223,50 @@ export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
 			return toOrderView(row);
 		},
 	);
+
+	// Cancel is allowed only before the worker picks the order up (ADR 0001,
+	// "Cancel"). The compare-and-set on status and the release of the money
+	// happen in one transaction, so a cancel racing dispatch moves money once.
+	app.post<{ Params: { orderId: string }; Headers: { "x-user-id": string } }>(
+		"/orders/:orderId/cancel",
+		{ schema: getOrderSchema },
+		async (req, reply) => {
+			const { orderId } = req.params;
+			const userId = req.headers["x-user-id"];
+
+			const result = await withTransaction(pool, async (client) => {
+				const cancelled = await client.query<{ reserved_amount: string }>(
+					`UPDATE orders SET status = 'CANCELLED', updated_at = now()
+					 WHERE id = $1 AND user_id = $2 AND status = 'ACCEPTED'
+					 RETURNING reserved_amount`,
+					[orderId, userId],
+				);
+				const amount = cancelled.rows[0]?.reserved_amount;
+				if (amount !== undefined) {
+					await client.query(
+						`UPDATE accounts
+						 SET cash_available = cash_available + $2,
+						     cash_reserved  = cash_reserved  - $2,
+						     updated_at     = now()
+						 WHERE user_id = $1`,
+						[userId, amount],
+					);
+				}
+				const { rows } = await client.query<OrderRow>(
+					`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1 AND user_id = $2`,
+					[orderId, userId],
+				);
+				return rows[0];
+			});
+
+			if (!result) return reply.code(404).send({ error: "order_not_found" });
+			// Cancelling twice is fine: the second call just reports CANCELLED.
+			if (result.status !== "CANCELLED") {
+				return reply
+					.code(409)
+					.send({ error: "order_not_cancellable", status: result.status });
+			}
+			return toOrderView(result);
+		},
+	);
 }
