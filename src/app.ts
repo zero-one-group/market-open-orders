@@ -6,7 +6,16 @@ import { registerOrderRoutes } from "./intake/orders.ts";
 export type AppDeps = { pool: pg.Pool };
 
 export function buildApp(deps: AppDeps): FastifyInstance {
-	const app = Fastify({ logger: process.env.LOG_LEVEL !== "silent" });
+	const app = Fastify({
+		logger: process.env.LOG_LEVEL !== "silent",
+		ajv: {
+			customOptions: {
+				// Fastify's default silently deletes properties the schema doesn't
+				// allow. For orders that turned side=SELL into a buy: refuse instead.
+				removeAdditional: false,
+			},
+		},
+	});
 
 	app.get("/health", async () => {
 		await deps.pool.query("SELECT 1");
