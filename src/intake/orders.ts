@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { withTransaction } from "../db.ts";
@@ -75,6 +76,18 @@ function pgErrorCode(err: unknown): string | undefined {
 
 class AccountNotFound extends Error {}
 
+// Same order body → same hash. Field order is fixed so key order in the
+// client's JSON doesn't matter.
+export function requestHash(body: SubmitBody): string {
+	const canonical = JSON.stringify([body.symbol, body.qty, body.limitPrice]);
+	return createHash("sha256").update(canonical).digest("hex");
+}
+
+type SubmitOutcome =
+	| { kind: "created"; row: OrderRow }
+	| { kind: "replayed"; row: OrderRow }
+	| { kind: "key_reused" };
+
 export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
 	app.post<{ Body: SubmitBody; Headers: SubmitHeaders }>(
 		"/orders",
@@ -89,58 +102,88 @@ export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
 				return reply.code(400).send({ error: "amount_too_large" });
 			}
 
+			const hash = requestHash(req.body);
+
 			try {
-				const order = await withTransaction(pool, async (client) => {
-					// 1. Store the order (ADR 0001, "Acceptance").
-					let inserted: pg.QueryResult<{ id: string }>;
-					try {
-						inserted = await client.query<{ id: string }>(
-							`INSERT INTO orders (user_id, idempotency_key, symbol, qty,
-							   limit_price, reserved_amount, status)
-							 VALUES ($1, $2, $3, $4, $5, $6, 'ACCEPTED')
-							 RETURNING id`,
-							[userId, idempotencyKey, symbol, qty, limitPrice, amount],
+				const outcome = await withTransaction(
+					pool,
+					async (client): Promise<SubmitOutcome> => {
+						// 1. Store the order, unless this key was already used
+						// (ADR 0001, "Acceptance"). If another request with the same key
+						// is in flight, PostgreSQL makes this insert wait for it.
+						let inserted: pg.QueryResult<{ id: string }>;
+						try {
+							inserted = await client.query<{ id: string }>(
+								`INSERT INTO orders (user_id, idempotency_key, request_hash,
+								   symbol, qty, limit_price, reserved_amount, status)
+								 VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACCEPTED')
+								 ON CONFLICT (user_id, idempotency_key) DO NOTHING
+								 RETURNING id`,
+								[userId, idempotencyKey, hash, symbol, qty, limitPrice, amount],
+							);
+						} catch (err) {
+							if (pgErrorCode(err) === "23503") throw new AccountNotFound();
+							throw err;
+						}
+
+						const orderId = inserted.rows[0]?.id;
+						if (orderId === undefined) {
+							// Key already used: return the stored result, never redo it.
+							const existing = await client.query<
+								OrderRow & { request_hash: string }
+							>(
+								`SELECT ${ORDER_COLUMNS}, request_hash FROM orders
+								 WHERE user_id = $1 AND idempotency_key = $2`,
+								[userId, idempotencyKey],
+							);
+							const row = existing.rows[0];
+							if (!row) throw new Error("conflicting order not found");
+							if (row.request_hash !== hash) return { kind: "key_reused" };
+							return { kind: "replayed", row };
+						}
+
+						// 2. Reserve. The row lock plus PostgreSQL re-checking the WHERE
+						// after the lock means a concurrent order sees the new balance.
+						const reserved = await client.query(
+							`UPDATE accounts
+							 SET cash_available = cash_available - $2,
+							     cash_reserved  = cash_reserved  + $2,
+							     updated_at     = now()
+							 WHERE user_id = $1 AND cash_available >= $2`,
+							[userId, amount],
 						);
-					} catch (err) {
-						if (pgErrorCode(err) === "23503") throw new AccountNotFound();
-						throw err;
-					}
-					const orderId = inserted.rows[0]?.id;
 
-					// 2. Reserve. The row lock plus PostgreSQL re-checking the WHERE
-					// after the lock means a concurrent order sees the new balance.
-					const reserved = await client.query(
-						`UPDATE accounts
-						 SET cash_available = cash_available - $2,
-						     cash_reserved  = cash_reserved  + $2,
-						     updated_at     = now()
-						 WHERE user_id = $1 AND cash_available >= $2`,
-						[userId, amount],
-					);
+						// 3. Not enough money: keep the order, as REJECTED, so a retry
+						// gets the same answer.
+						if (reserved.rowCount === 0) {
+							await client.query(
+								`UPDATE orders
+								 SET status = 'REJECTED', reject_reason = 'insufficient_funds',
+								     updated_at = now()
+								 WHERE id = $1`,
+								[orderId],
+							);
+						}
 
-					// 3. Not enough money: keep the order, as REJECTED, so a retry
-					// gets the same answer.
-					if (reserved.rowCount === 0) {
-						await client.query(
-							`UPDATE orders
-							 SET status = 'REJECTED', reject_reason = 'insufficient_funds',
-							     updated_at = now()
-							 WHERE id = $1`,
+						const result = await client.query<OrderRow>(
+							`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1`,
 							[orderId],
 						);
-					}
+						const row = result.rows[0];
+						if (!row) throw new Error("order vanished inside its transaction");
+						return { kind: "created", row };
+					},
+				);
 
-					const result = await client.query<OrderRow>(
-						`SELECT ${ORDER_COLUMNS} FROM orders WHERE id = $1`,
-						[orderId],
-					);
-					return result.rows[0];
-				});
-
-				if (!order) throw new Error("order vanished inside its transaction");
-				// 201 for both outcomes: an order record exists either way, and its
-				// status says whether it was accepted or rejected.
-				return reply.code(201).send(toOrderView(order));
+				if (outcome.kind === "key_reused") {
+					return reply.code(422).send({ error: "idempotency_key_reused" });
+				}
+				if (outcome.kind === "replayed") {
+					reply.header("idempotent-replayed", "true");
+				}
+				// 201 for accepted and rejected alike, and for replays: an order
+				// record exists either way, and its status says what happened.
+				return reply.code(201).send(toOrderView(outcome.row));
 			} catch (err) {
 				if (err instanceof AccountNotFound) {
 					return reply.code(404).send({ error: "account_not_found" });
