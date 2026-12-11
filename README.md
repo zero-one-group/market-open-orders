@@ -128,8 +128,16 @@ if any 5xx appears, or if a double-tap creates a second order. Run it with
 `npm run up` in one terminal and `npm run load` in another, then
 `npm run check:books`.
 
-**Results: pending.** The script is written but has not run yet. The Docker
-image pull is blocked by a local Docker credential prompt.
+**Results** (one run on an Apple M4 laptop; details in
+[docs/load-test-results.md](docs/load-test-results.md)):
+
+- At 400 orders/s, p99 to acknowledge an order was 92 ms, against a
+  500 ms target. There were no 5xx and no duplicate orders from
+  double-taps.
+- The worker reached the exchange at only about 20 orders/s, so the
+  backlog from a 40-second burst took 10 minutes to drain. Intake is
+  fine; dispatch is the bottleneck. See item 1 below.
+- Afterwards the books balanced, and no order was stuck or FAILED.
 
 ## Production readiness
 
@@ -146,8 +154,9 @@ image pull is blocked by a local Docker credential prompt.
 ## What I'd do next
 
 1. **Send to the exchange concurrently.** The worker sends one order at a
-   time, so throughput is about 1 / exchange latency. Send a bounded batch
-   in parallel and keep the token bucket as the limit.
+   time and checks fills in the same loop, so the load test measured only
+   about 20 orders/s. Send and check a bounded batch in parallel and keep
+   the token bucket as the limit.
 2. **Sell orders.** Reserve shares instead of cash, with the same three
    rules.
 3. **Audit trail.** An append-only `order_events` table written in the same
