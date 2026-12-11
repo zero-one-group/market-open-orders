@@ -4,6 +4,23 @@ import type pg from "pg";
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "..", "migrations");
 
+async function migrationFiles(dir: string): Promise<string[]> {
+	return (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+}
+
+// Migrations this code expects but the database hasn't applied yet. A
+// process should not take traffic until this is empty.
+export async function pendingMigrations(
+	pool: pg.Pool,
+	dir = MIGRATIONS_DIR,
+): Promise<string[]> {
+	const { rows } = await pool.query<{ name: string }>(
+		`SELECT name FROM schema_migrations`,
+	);
+	const applied = new Set(rows.map((r) => r.name));
+	return (await migrationFiles(dir)).filter((f) => !applied.has(f));
+}
+
 // Applies numbered .sql files in order, each in its own transaction,
 // and records them so they run once.
 export async function migrate(pool: pg.Pool): Promise<string[]> {
@@ -14,9 +31,7 @@ export async function migrate(pool: pg.Pool): Promise<string[]> {
 		)`,
 	);
 
-	const files = (await readdir(MIGRATIONS_DIR))
-		.filter((f) => f.endsWith(".sql"))
-		.sort();
+	const files = await migrationFiles(MIGRATIONS_DIR);
 	const applied: string[] = [];
 
 	for (const name of files) {
