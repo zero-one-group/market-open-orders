@@ -16,7 +16,8 @@
 		"test": "vitest run",
 		"typecheck": "tsc",
 		"lint": "biome check .",
-		"check": "npm run typecheck && npm run lint && npm test"
+		"check": "npm run typecheck && npm run lint && npm test",
+		"check:books": "node scripts/check-books.ts"
 	},
 	"dependencies": {
 		"fastify": "5.12.9",
