@@ -22,6 +22,11 @@ export function createPool(
 		// pool with no free connection) makes requests wait forever. This caps
 		// both: opening a connection and waiting for one from the pool.
 		connectionTimeoutMillis: envMs("DB_CONNECT_TIMEOUT_MS", 1_000),
+		// Server-side limits, so a stuck transaction holding an account row
+		// can't make every order for that account wait forever. lock_timeout
+		// fails lock waits fast; statement_timeout is the backstop for the rest.
+		lock_timeout: envMs("DB_LOCK_TIMEOUT_MS", 1_000),
+		statement_timeout: envMs("DB_STATEMENT_TIMEOUT_MS", 2_000),
 	});
 	// pg emits 'error' when the database drops an idle pooled connection
 	// (restart, failover, admin kill). With no listener, Node treats it as an
