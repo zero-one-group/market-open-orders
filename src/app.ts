@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type pg from "pg";
+import { isDatabaseUnavailable, RETRY_AFTER_SECONDS } from "./errors.ts";
 import { registerAccountRoutes } from "./intake/accounts.ts";
 import { registerOrderRoutes } from "./intake/orders.ts";
 
@@ -18,6 +19,20 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 				coerceTypes: false,
 			},
 		},
+	});
+
+	// Database trouble is a 503 the client can retry, with a body that says
+	// nothing about our infrastructure. Everything else goes to Fastify's
+	// default handler (validation errors stay 400 with their messages).
+	app.setErrorHandler((err, req, reply) => {
+		if (isDatabaseUnavailable(err)) {
+			req.log.warn({ err }, "database unavailable");
+			return reply
+				.code(503)
+				.header("retry-after", String(RETRY_AFTER_SECONDS))
+				.send({ error: "service_unavailable" });
+		}
+		throw err;
 	});
 
 	app.get("/health", async () => {
