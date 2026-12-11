@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import type pg from "pg";
 import { registerAccountRoutes } from "./intake/accounts.ts";
+import { registerOrderRoutes } from "./intake/orders.ts";
 
 export type AppDeps = { pool: pg.Pool };
 
@@ -13,6 +14,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 	});
 
 	registerAccountRoutes(app, deps.pool);
+	registerOrderRoutes(app, deps.pool);
 
 	return app;
 }
