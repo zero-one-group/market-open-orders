@@ -8,16 +8,17 @@
 		"node": ">=24"
 	},
 	"scripts": {
+		"up": "node --env-file-if-exists=.env scripts/up.ts",
 		"db:up": "docker compose up -d --wait db",
 		"db:down": "docker compose down",
-		"db:migrate": "node scripts/migrate.ts",
-		"start": "node src/server.ts",
-		"worker": "node src/worker.ts",
+		"db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
+		"start": "node --env-file-if-exists=.env src/server.ts",
+		"worker": "node --env-file-if-exists=.env src/worker.ts",
 		"test": "vitest run",
 		"typecheck": "tsc",
 		"lint": "biome check .",
 		"check": "npm run typecheck && npm run lint && npm test",
-		"check:books": "node scripts/check-books.ts"
+		"check:books": "node --env-file-if-exists=.env scripts/check-books.ts"
 	},
 	"dependencies": {
 		"@opentelemetry/api": "1.10.0",
