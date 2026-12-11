@@ -7,6 +7,7 @@ import {
 	type RateLimitOptions,
 	registerUserRateLimit,
 } from "./intake/rate-limit.ts";
+import { createMetrics, registerMetrics } from "./metrics.ts";
 import { registerHoldingAreaRoutes } from "./ops/holding-area.ts";
 
 export type AppDeps = {
@@ -49,10 +50,13 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 		return { status: "ok" };
 	});
 
+	const metrics = createMetrics(deps.pool);
+	registerMetrics(app, metrics);
+
 	if (deps.rateLimit) registerUserRateLimit(app, deps.rateLimit);
 
 	registerAccountRoutes(app, deps.pool);
-	registerOrderRoutes(app, deps.pool);
+	registerOrderRoutes(app, deps.pool, metrics);
 	registerHoldingAreaRoutes(app, deps.pool);
 
 	return app;

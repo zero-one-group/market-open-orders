@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { withTransaction } from "../db.ts";
 import { buyFeeBps, reserveAmountFor } from "../fees.ts";
+import type { Metrics } from "../metrics.ts";
 import { MAX_RUPIAH, rupiahFromDb } from "../money.ts";
 
 export type OrderView = {
@@ -103,7 +104,11 @@ type SubmitOutcome =
 	| { kind: "replayed"; row: OrderRow }
 	| { kind: "key_reused" };
 
-export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
+export function registerOrderRoutes(
+	app: FastifyInstance,
+	pool: pg.Pool,
+	metrics?: Metrics,
+): void {
 	app.post<{ Body: SubmitBody; Headers: SubmitHeaders }>(
 		"/orders",
 		{ schema: submitOrderSchema },
@@ -190,6 +195,14 @@ export function registerOrderRoutes(app: FastifyInstance, pool: pg.Pool): void {
 					},
 				);
 
+				metrics?.ordersSubmitted.inc({
+					outcome:
+						outcome.kind === "created"
+							? outcome.row.status === "ACCEPTED"
+								? "accepted"
+								: "rejected"
+							: outcome.kind,
+				});
 				if (outcome.kind === "key_reused") {
 					return reply.code(422).send({ error: "idempotency_key_reused" });
 				}
