@@ -32,15 +32,29 @@ export async function withTransaction<T>(
 	fn: (client: pg.PoolClient) => Promise<T>,
 ): Promise<T> {
 	const client = await pool.connect();
+	// While checked out, the pool's own 'error' listener is detached. If the
+	// connection dies mid-transaction, pg emits 'error' on the client too;
+	// without a listener that is an uncaught exception. The failing query
+	// already rejects, so here we only remember that the connection is broken.
+	let broken: Error | undefined;
+	const onError = (err: Error) => {
+		broken = err;
+	};
+	client.on("error", onError);
 	try {
 		await client.query("BEGIN");
 		const result = await fn(client);
 		await client.query("COMMIT");
 		return result;
 	} catch (err) {
-		await client.query("ROLLBACK");
+		// A failed ROLLBACK on a dead connection must not hide the real error.
+		await client.query("ROLLBACK").catch((rollbackErr: Error) => {
+			broken ??= rollbackErr;
+		});
 		throw err;
 	} finally {
-		client.release();
+		client.off("error", onError);
+		// Passing the error makes the pool destroy the connection, not reuse it.
+		client.release(broken);
 	}
 }
