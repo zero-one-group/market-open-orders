@@ -3,9 +3,17 @@ import type pg from "pg";
 import { isDatabaseUnavailable, RETRY_AFTER_SECONDS } from "./errors.ts";
 import { registerAccountRoutes } from "./intake/accounts.ts";
 import { registerOrderRoutes } from "./intake/orders.ts";
+import {
+	type RateLimitOptions,
+	registerUserRateLimit,
+} from "./intake/rate-limit.ts";
 import { registerHoldingAreaRoutes } from "./ops/holding-area.ts";
 
-export type AppDeps = { pool: pg.Pool };
+export type AppDeps = {
+	pool: pg.Pool;
+	/** Per-user request limit; off unless given (the server turns it on). */
+	rateLimit?: RateLimitOptions;
+};
 
 export function buildApp(deps: AppDeps): FastifyInstance {
 	const app = Fastify({
@@ -40,6 +48,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 		await deps.pool.query("SELECT 1");
 		return { status: "ok" };
 	});
+
+	if (deps.rateLimit) registerUserRateLimit(app, deps.rateLimit);
 
 	registerAccountRoutes(app, deps.pool);
 	registerOrderRoutes(app, deps.pool);
