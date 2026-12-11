@@ -18,7 +18,8 @@
 		"typecheck": "tsc",
 		"lint": "biome check .",
 		"check": "npm run typecheck && npm run lint && npm test",
-		"check:books": "node --env-file-if-exists=.env scripts/check-books.ts"
+		"check:books": "node --env-file-if-exists=.env scripts/check-books.ts",
+		"load": "docker run --rm -i -e BASE_URL -e RATE -e HOLD -e USERS grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 run - < load/market-open.js"
 	},
 	"dependencies": {
 		"@opentelemetry/api": "1.10.0",
