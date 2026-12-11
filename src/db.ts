@@ -10,7 +10,20 @@ export function createPool(
 	connectionString = databaseUrl(),
 	max = 10,
 ): pg.Pool {
-	return new pg.Pool({ connectionString, max });
+	const pool = new pg.Pool({ connectionString, max });
+	// pg emits 'error' when the database drops an idle pooled connection
+	// (restart, failover, admin kill). With no listener, Node treats it as an
+	// unhandled error and exits. The pool already discards the dead client.
+	pool.on("error", (err) => {
+		console.error(
+			JSON.stringify({
+				level: "warn",
+				msg: "idle database connection lost",
+				code: (err as { code?: string }).code,
+			}),
+		);
+	});
+	return pool;
 }
 
 // Runs `fn` inside one transaction on one connection; rolls back on error.
