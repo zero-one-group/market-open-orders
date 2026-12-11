@@ -39,7 +39,7 @@ type Stored = {
 // requests, lost responses, fills. Repeated client order IDs are ignored.
 export class FakeExchange implements Exchange {
 	private readonly orders = new Map<string, Stored>();
-	private readonly opts: Required<FakeExchangeOptions>;
+	private opts: Required<FakeExchangeOptions>;
 	/** Number of send calls, including repeats and lost requests. */
 	sendCalls = 0;
 
@@ -56,6 +56,11 @@ export class FakeExchange implements Exchange {
 			now: Date.now,
 			...options,
 		};
+	}
+
+	/** Changes behaviour on the fly, e.g. to stop losing requests. */
+	configure(options: FakeExchangeOptions): void {
+		this.opts = { ...this.opts, ...options };
 	}
 
 	/** Orders the exchange actually holds (each client order ID once). */

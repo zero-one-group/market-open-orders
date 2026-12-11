@@ -13,6 +13,19 @@ export type DispatcherOptions = {
 	lockKey?: number;
 	/** Time between ticks when running as a loop. */
 	pollMs?: number;
+	/** Sends per order before a "not at the exchange" order is FAILED. */
+	maxAttempts?: number;
+	/** Wait before re-sending an order the exchange never received. */
+	retryDelayMs?: number;
+	/** Wait before (re-)looking up an UNKNOWN order. */
+	lookupDelayMs?: number;
+};
+
+type UnknownOrder = {
+	id: string;
+	user_id: string;
+	reserved_amount: string;
+	attempts: number;
 };
 
 type ClaimedOrder = {
@@ -35,6 +48,7 @@ export class Dispatcher {
 	private readonly opts: Required<DispatcherOptions>;
 	private readonly bucket: TokenBucket;
 	private lockClient: pg.PoolClient | undefined;
+	private lockLost: Error | undefined;
 	private timer: NodeJS.Timeout | undefined;
 	private stopped = false;
 
@@ -50,6 +64,9 @@ export class Dispatcher {
 			sendsPerSecond: Number.POSITIVE_INFINITY,
 			lockKey: 7_001,
 			pollMs: 100,
+			maxAttempts: 5,
+			retryDelayMs: 500,
+			lookupDelayMs: 500,
 			...options,
 		};
 		this.bucket = new TokenBucket(this.opts.sendsPerSecond);
@@ -67,7 +84,10 @@ export class Dispatcher {
 			throw new WorkerAlreadyRunning("another dispatch worker holds the lock");
 		}
 		// Losing this connection means losing the lock: stop immediately.
-		client.on("error", () => this.stop());
+		client.on("error", (err) => {
+			this.lockLost = err;
+			void this.stop();
+		});
 		this.lockClient = client;
 	}
 
@@ -94,7 +114,8 @@ export class Dispatcher {
 			await client
 				.query("SELECT pg_advisory_unlock($1)", [this.opts.lockKey])
 				.catch(() => undefined);
-			client.release();
+			// A broken lock connection is destroyed, not returned to the pool.
+			client.release(this.lockLost);
 		}
 	}
 
@@ -102,6 +123,7 @@ export class Dispatcher {
 	async tick(): Promise<void> {
 		if (!this.lockClient) throw new Error("dispatcher not started");
 		await this.sendDue();
+		await this.resolveUnknown();
 	}
 
 	private async sendDue(): Promise<void> {
@@ -139,9 +161,10 @@ export class Dispatcher {
 			// Timeout or error: the exchange may have it. Keep the money.
 			await this.pool.query(
 				`UPDATE orders
-				 SET status = 'UNKNOWN', last_error = $2, updated_at = now()
+				 SET status = 'UNKNOWN', last_error = $2, updated_at = now(),
+				     next_attempt_at = now() + $3 * interval '1 millisecond'
 				 WHERE id = $1 AND status = 'DISPATCHING'`,
-				[order.id, String(err)],
+				[order.id, String(err), this.opts.lookupDelayMs],
 			);
 			return;
 		}
@@ -162,6 +185,92 @@ export class Dispatcher {
 				 SET status = 'EXCHANGE_REJECTED', reject_reason = $2, updated_at = now()
 				 WHERE id = $1 AND status = 'DISPATCHING'`,
 				[order.id, result.reason],
+			);
+			if (changed.rowCount === 1) {
+				await releaseReservation(client, order.user_id, order.reserved_amount);
+			}
+		});
+	}
+
+	// UNKNOWN means "the exchange may have it". Ask the exchange; release money
+	// only when it confirms the order will never fill (ADR 0001, Rule 1).
+	private async resolveUnknown(): Promise<void> {
+		const { rows } = await this.pool.query<UnknownOrder>(
+			`SELECT id, user_id, reserved_amount, attempts FROM orders
+			 WHERE status = 'UNKNOWN' AND next_attempt_at <= now()
+			 ORDER BY next_attempt_at LIMIT $1`,
+			[this.opts.batchSize],
+		);
+		for (const order of rows) {
+			await this.resolveOne(order);
+		}
+	}
+
+	private async resolveOne(order: UnknownOrder): Promise<void> {
+		let found: Awaited<ReturnType<Exchange["lookup"]>>;
+		try {
+			found = await this.exchange.lookup(order.id);
+		} catch (err) {
+			// Can't tell yet: stay UNKNOWN, money stays reserved, ask again later.
+			await this.pool.query(
+				`UPDATE orders
+				 SET last_error = $2, updated_at = now(),
+				     next_attempt_at = now() + $3 * interval '1 millisecond'
+				 WHERE id = $1 AND status = 'UNKNOWN'`,
+				[order.id, String(err), this.opts.lookupDelayMs],
+			);
+			return;
+		}
+
+		switch (found.kind) {
+			case "open":
+			case "filled":
+				// The exchange has it. Fills are settled from SENT.
+				await this.pool.query(
+					`UPDATE orders
+					 SET status = 'SENT', last_error = NULL, updated_at = now(),
+					     next_attempt_at = now()
+					 WHERE id = $1 AND status = 'UNKNOWN'`,
+					[order.id],
+				);
+				return;
+			case "rejected":
+				await this.finishAndRelease(order, "EXCHANGE_REJECTED", found.reason);
+				return;
+			case "not_found":
+				if (order.attempts < this.opts.maxAttempts) {
+					// Never arrived: safe to send again under the same order ID.
+					await this.pool.query(
+						`UPDATE orders
+						 SET status = 'ACCEPTED', updated_at = now(),
+						     next_attempt_at = now() + $2 * interval '1 millisecond'
+						 WHERE id = $1 AND status = 'UNKNOWN'`,
+						[order.id, this.opts.retryDelayMs],
+					);
+				} else {
+					await this.finishAndRelease(
+						order,
+						"FAILED",
+						"not_received_by_exchange",
+					);
+				}
+				return;
+		}
+	}
+
+	// Final status that can never fill, plus releasing the money, in one
+	// transaction; only if the order is still UNKNOWN.
+	private async finishAndRelease(
+		order: UnknownOrder,
+		status: "EXCHANGE_REJECTED" | "FAILED",
+		reason: string,
+	): Promise<void> {
+		await withTransaction(this.pool, async (client) => {
+			const changed = await client.query(
+				`UPDATE orders
+				 SET status = $2, reject_reason = $3, updated_at = now()
+				 WHERE id = $1 AND status = 'UNKNOWN'`,
+				[order.id, status, reason],
 			);
 			if (changed.rowCount === 1) {
 				await releaseReservation(client, order.user_id, order.reserved_amount);
