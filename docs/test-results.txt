@@ -1,0 +1,99 @@
+# Test results
+# commit: 533647f  date: 2026-12-11 21:43 WIB  node: v24.19.0
+# command: npm run typecheck && npm run lint && npx vitest run --reporter=verbose
+
+
+> market-open-orders@0.1.0 typecheck
+> tsc
+
+
+> market-open-orders@0.1.0 lint
+> biome check .
+
+Checked 29 files in 32ms. No fixes applied.
+
+ RUN  v5.1.2 /Users/rubiagatra/Code/fun/market-open-orders
+
+ ✓ test/breakit/dependency-failures.test.ts > database refusing connections: POST /orders is 503 with Retry-After 64ms
+ ✓ test/breakit/dependency-failures.test.ts > database refusing connections: the error body does not leak internals 19ms
+ ✓ test/breakit/dependency-failures.test.ts > database refusing connections: /health reports 503, not 500 15ms
+ ✓ test/breakit/dependency-failures.test.ts > database that accepts TCP but never answers: POST /orders fails fast with 503 1020ms
+ ✓ test/breakit/dependency-failures.test.ts > a stuck transaction holding the account row: POST /orders fails fast with 503 1064ms
+ ✓ test/breakit/dependency-failures.test.ts > connection killed mid-request: that request is 503 and the next one works 70ms
+ ✓ test/breakit/dependency-failures.test.ts > database drops an idle pooled connection: the process survives and the next query works 422ms
+ ✓ test/breakit/concurrency.test.ts > 30 parallel orders for the last 100,150 rupiah: exactly one wins 84ms
+ ✓ test/breakit/concurrency.test.ts > 10 users × 10 parallel orders each: no deadlocks, every balance correct 62ms
+ ✓ test/breakit/concurrency.test.ts > two parallel cancels of one order release its money once 8ms
+ ✓ test/breakit/concurrency.test.ts > cancels racing new orders on the same account keep the books balanced 13ms
+ ✓ test/breakit/concurrency.test.ts > 200 parallel requests through a pool of 5 connections all complete 162ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > empty body 35ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > missing symbol 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > missing qty 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > missing limitPrice 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty 0 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > negative qty 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > fractional qty 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty above maximum 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > limitPrice 0 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > lowercase symbol 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > empty symbol 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > symbol with a space 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > 13-character symbol 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty as a string 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty as a boolean 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty as null 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > qty wrapped in an array 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > limitPrice as a string 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > unknown field side=SELL 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects malformed orders with 400 and stores nothing > unknown field orderType=MARKET 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > missing Idempotency-Key 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > missing x-user-id 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > empty Idempotency-Key 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > 129-char Idempotency-Key 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > Idempotency-Key with spaces 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders rejects bad headers with 400 > x-user-id with a slash 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders transport errors > malformed JSON is a 400, not a 500 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders transport errors > a non-JSON content type is refused (400 or 415) and stores nothing 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders boundary values > an order costing exactly the available balance is accepted and leaves 0 7ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders boundary values > an order costing 1 rupiah more than the balance is rejected 7ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders boundary values > qty × price that would overflow the maximum amount is a 400 2ms
+ ✓ test/breakit/input-validation.test.ts > POST /orders boundary values > an order for an account that doesn't exist is a 404 4ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > negative startingCash 2ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > startingCash above maximum 2ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > startingCash as a string 2ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > startingCash as null 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > 65-character userId 3ms
+ ✓ test/breakit/input-validation.test.ts > POST /accounts rejects bad input with 400 > unknown field 3ms
+ ✓ test/breakit/input-validation.test.ts > GET /orders/:orderId rejects bad IDs with 400 > abc 2ms
+ ✓ test/breakit/input-validation.test.ts > GET /orders/:orderId rejects bad IDs with 400 > 0 2ms
+ ✓ test/breakit/input-validation.test.ts > GET /orders/:orderId rejects bad IDs with 400 > -1 2ms
+ ✓ test/breakit/input-validation.test.ts > GET /orders/:orderId rejects bad IDs with 400 > 1.5 2ms
+ ✓ test/breakit/input-validation.test.ts > GET /orders/:orderId rejects bad IDs with 400 > 1111111111111111111 2ms
+ ✓ test/orders-concurrency.test.ts > 50 parallel orders that together exceed the balance: exactly 9 accepted, never overspent 88ms
+ ✓ test/orders-concurrency.test.ts > 20 parallel retries with the same key: one order, one reservation 11ms
+ ✓ test/breakit/idempotency.test.ts > the same key from two different users places two independent orders 40ms
+ ✓ test/breakit/idempotency.test.ts > a retry whose JSON lists the fields in another order is a replay, not a conflict 7ms
+ ✓ test/breakit/idempotency.test.ts > parallel requests with one key but different orders: one order, the rest 422 16ms
+ ✓ test/breakit/idempotency.test.ts > retrying after a cancel reports the cancelled order and does not reserve again 11ms
+ ✓ test/breakit/idempotency.test.ts > retrying a rejected order after money frees up still returns the rejection 9ms
+ ✓ test/breakit/idempotency.test.ts > cancelling the same order twice releases the money once 7ms
+ ✓ test/breakit/idempotency.test.ts > a user can't cancel another user's order, even knowing its ID 6ms
+ ✓ test/orders-idempotency.test.ts > retrying with the same Idempotency-Key returns the original order and reserves once 40ms
+ ✓ test/orders-idempotency.test.ts > reusing an Idempotency-Key for a different order is refused with 422 8ms
+ ✓ test/orders.test.ts > POST /orders accepts a buy and reserves price × qty plus the 0.15% fee 50ms
+ ✓ test/orders.test.ts > POST /orders stores a rejected order and reserves nothing when funds are short 7ms
+ ✓ test/orders-cancel.test.ts > cancelling an accepted order releases all of its reserved money 58ms
+ ✓ test/orders-cancel.test.ts > an order that was never accepted can't be cancelled 12ms
+ ✓ test/accounts.test.ts > POST /accounts opens an account with all starting cash available 40ms
+ ✓ test/orders-status.test.ts > GET /orders/:orderId returns the caller's order and hides it from others 41ms
+ ✓ test/health.test.ts > GET /health reports ok when the database answers 29ms
+ ✓ test/fees.test.ts > reserve amount adds the fee and rounds it up to the next rupiah 1ms
+
+ Test Files  12 passed (12)
+      Tests  74 passed (74)
+   Start at  21:43:28
+   Duration  4.90s (tests 87%, import 12%)
+
+    Isolate  12 workers spawned · ~53ms startup each (spawn + environment, per file)
+             at least ~580ms faster with isolate: false — reuses workers across files instead of one per file
+
