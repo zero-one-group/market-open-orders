@@ -12,6 +12,7 @@
 		"db:down": "docker compose down",
 		"db:migrate": "node scripts/migrate.ts",
 		"start": "node src/server.ts",
+		"worker": "node src/worker.ts",
 		"test": "vitest run",
 		"typecheck": "tsc",
 		"lint": "biome check .",
