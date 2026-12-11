@@ -6,11 +6,23 @@ export function databaseUrl(): string {
 	return process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
 }
 
+function envMs(name: string, fallback: number): number {
+	const raw = process.env[name];
+	return raw === undefined ? fallback : Number(raw);
+}
+
 export function createPool(
 	connectionString = databaseUrl(),
 	max = 10,
 ): pg.Pool {
-	const pool = new pg.Pool({ connectionString, max });
+	const pool = new pg.Pool({
+		connectionString,
+		max,
+		// Without a limit, a database that accepts TCP but never answers (or a
+		// pool with no free connection) makes requests wait forever. This caps
+		// both: opening a connection and waiting for one from the pool.
+		connectionTimeoutMillis: envMs("DB_CONNECT_TIMEOUT_MS", 1_000),
+	});
 	// pg emits 'error' when the database drops an idle pooled connection
 	// (restart, failover, admin kill). With no listener, Node treats it as an
 	// unhandled error and exits. The pool already discards the dead client.
