@@ -3,6 +3,7 @@ import type pg from "pg";
 import { isDatabaseUnavailable, RETRY_AFTER_SECONDS } from "./errors.ts";
 import { registerAccountRoutes } from "./intake/accounts.ts";
 import { registerOrderRoutes } from "./intake/orders.ts";
+import { registerHoldingAreaRoutes } from "./ops/holding-area.ts";
 
 export type AppDeps = { pool: pg.Pool };
 
@@ -42,6 +43,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
 	registerAccountRoutes(app, deps.pool);
 	registerOrderRoutes(app, deps.pool);
+	registerHoldingAreaRoutes(app, deps.pool);
 
 	return app;
 }
