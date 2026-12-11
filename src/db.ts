@@ -1,4 +1,6 @@
 import pg from "pg";
+import type { Logger } from "pino";
+import { createLogger } from "./logger.ts";
 
 export const DEFAULT_DATABASE_URL = "postgres://app:app@127.0.0.1:55433/orders";
 
@@ -14,6 +16,7 @@ function envMs(name: string, fallback: number): number {
 export function createPool(
 	connectionString = databaseUrl(),
 	max = 10,
+	logger: Logger = createLogger(),
 ): pg.Pool {
 	const pool = new pg.Pool({
 		connectionString,
@@ -32,12 +35,9 @@ export function createPool(
 	// (restart, failover, admin kill). With no listener, Node treats it as an
 	// unhandled error and exits. The pool already discards the dead client.
 	pool.on("error", (err) => {
-		console.error(
-			JSON.stringify({
-				level: "warn",
-				msg: "idle database connection lost",
-				code: (err as { code?: string }).code,
-			}),
+		logger.warn(
+			{ code: (err as { code?: string }).code },
+			"idle database connection lost",
 		);
 	});
 	return pool;

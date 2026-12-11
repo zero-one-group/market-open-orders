@@ -3,6 +3,7 @@
 import { createPool } from "./db.ts";
 import { Dispatcher } from "./dispatch/dispatcher.ts";
 import { FakeExchange } from "./exchange/fake.ts";
+import { createLogger } from "./logger.ts";
 
 function envNumber(name: string, fallback: number): number {
 	const raw = process.env[name];
@@ -10,7 +11,8 @@ function envNumber(name: string, fallback: number): number {
 }
 
 // A separate small pool, so dispatch can't starve the API (ADR 0001).
-const pool = createPool(undefined, envNumber("WORKER_DB_POOL_SIZE", 4));
+const logger = createLogger(undefined, "market-open-orders-worker");
+const pool = createPool(undefined, envNumber("WORKER_DB_POOL_SIZE", 4), logger);
 const exchange = new FakeExchange({
 	latencyMs: envNumber("EXCHANGE_LATENCY_MS", 20),
 	rejectRate: envNumber("EXCHANGE_REJECT_RATE", 0.02),
@@ -27,19 +29,12 @@ const dispatcher = new Dispatcher(pool, exchange, {
 });
 
 await dispatcher.start();
-console.log(JSON.stringify({ level: "info", msg: "dispatch worker started" }));
-dispatcher.run((err) =>
-	console.error(
-		JSON.stringify({
-			level: "error",
-			msg: "dispatch tick failed",
-			err: String(err),
-		}),
-	),
-);
+logger.info("dispatch worker started");
+dispatcher.run((err) => logger.error({ err }, "dispatch tick failed"));
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
 	process.on(signal, async () => {
+		logger.info({ signal }, "dispatch worker stopping");
 		await dispatcher.stop();
 		await pool.end();
 		process.exit(0);
