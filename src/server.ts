@@ -1,5 +1,8 @@
 import { buildApp } from "./app.ts";
 import { createPool } from "./db.ts";
+import { startTracing, stopTracing } from "./tracing.ts";
+
+const tracing = startTracing("market-open-orders");
 
 const pool = createPool();
 let draining = false;
@@ -25,6 +28,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 		if (delay > 0) await new Promise((r) => setTimeout(r, delay));
 		await app.close();
 		await pool.end();
+		await stopTracing(tracing); // flush buffered spans
 		process.exit(0);
 	});
 }

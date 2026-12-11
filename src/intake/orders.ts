@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
+import { trace } from "@opentelemetry/api";
 import type { FastifyInstance } from "fastify";
 import type pg from "pg";
 import { withTransaction } from "../db.ts";
 import { buyFeeBps, reserveAmountFor } from "../fees.ts";
 import type { Metrics } from "../metrics.ts";
 import { MAX_RUPIAH, rupiahFromDb } from "../money.ts";
+import { inSpan } from "../tracing.ts";
 
 export type OrderView = {
 	orderId: string;
@@ -125,9 +127,8 @@ export function registerOrderRoutes(
 			const hash = requestHash(req.body);
 
 			try {
-				const outcome = await withTransaction(
-					pool,
-					async (client): Promise<SubmitOutcome> => {
+				const outcome = await inSpan("db.accept_order", {}, () =>
+					withTransaction(pool, async (client): Promise<SubmitOutcome> => {
 						// 1. Store the order, unless this key was already used
 						// (ADR 0001, "Acceptance"). If another request with the same key
 						// is in flight, PostgreSQL makes this insert wait for it.
@@ -192,9 +193,10 @@ export function registerOrderRoutes(
 						const row = result.rows[0];
 						if (!row) throw new Error("order vanished inside its transaction");
 						return { kind: "created", row };
-					},
+					}),
 				);
 
+				trace.getActiveSpan()?.setAttribute("order.outcome", outcome.kind);
 				metrics?.ordersSubmitted.inc({
 					outcome:
 						outcome.kind === "created"

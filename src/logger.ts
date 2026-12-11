@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isSpanContextValid, trace } from "@opentelemetry/api";
 import pino, { type DestinationStream, type Logger } from "pino";
 
 // One JSON log format for the API and the worker. LOG_LEVEL=silent turns
@@ -13,6 +14,13 @@ export function createLogger(
 			base: { service },
 			timestamp: pino.stdTimeFunctions.isoTime,
 			formatters: { level: (label) => ({ level: label }) },
+			// Lets a log line be joined to its trace.
+			mixin() {
+				const ctx = trace.getActiveSpan()?.spanContext();
+				return ctx && isSpanContextValid(ctx)
+					? { trace_id: ctx.traceId, span_id: ctx.spanId }
+					: {};
+			},
 			redact: {
 				paths: [
 					"req.headers.authorization",

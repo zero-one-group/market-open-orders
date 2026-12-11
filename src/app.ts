@@ -12,6 +12,7 @@ import { createLogger, requestIdFrom } from "./logger.ts";
 import { createMetrics, registerMetrics } from "./metrics.ts";
 import { pendingMigrations } from "./migrate.ts";
 import { registerHoldingAreaRoutes } from "./ops/holding-area.ts";
+import { registerTracing } from "./tracing.ts";
 
 export type AppDeps = {
 	pool: pg.Pool;
@@ -41,6 +42,8 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 			},
 		},
 	});
+
+	registerTracing(app);
 
 	// Hand the ID back, so a client or a support ticket can quote it.
 	app.addHook("onRequest", async (req, reply) => {

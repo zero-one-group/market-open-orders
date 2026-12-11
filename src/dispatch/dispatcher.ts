@@ -1,7 +1,9 @@
+import { SpanKind } from "@opentelemetry/api";
 import type pg from "pg";
 import { withTransaction } from "../db.ts";
 import type { Exchange } from "../exchange/exchange.ts";
 import { buyFeeBps, reserveAmountFor } from "../fees.ts";
+import { inSpan } from "../tracing.ts";
 import { releaseReservation } from "./money.ts";
 import { TokenBucket } from "./token-bucket.ts";
 
@@ -170,19 +172,27 @@ export class Dispatcher {
 		);
 
 		for (const order of rows) {
-			await this.sendOne(order);
+			await inSpan("order.dispatch", { "order.id": order.id }, () =>
+				this.sendOne(order),
+			);
 		}
 	}
 
 	private async sendOne(order: ClaimedOrder): Promise<void> {
 		let result: Awaited<ReturnType<Exchange["send"]>>;
 		try {
-			result = await this.exchange.send({
-				clientOrderId: order.id,
-				symbol: order.symbol,
-				qty: Number(order.qty),
-				limitPrice: Number(order.limit_price),
-			});
+			result = await inSpan(
+				"exchange.send",
+				{ "order.id": order.id, "order.symbol": order.symbol },
+				() =>
+					this.exchange.send({
+						clientOrderId: order.id,
+						symbol: order.symbol,
+						qty: Number(order.qty),
+						limitPrice: Number(order.limit_price),
+					}),
+				SpanKind.CLIENT,
+			);
 		} catch (err) {
 			// Timeout or error: the exchange may have it. Keep the money.
 			await this.pool.query(

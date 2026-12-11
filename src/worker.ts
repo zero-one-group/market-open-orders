@@ -4,6 +4,9 @@ import { createPool } from "./db.ts";
 import { Dispatcher } from "./dispatch/dispatcher.ts";
 import { FakeExchange } from "./exchange/fake.ts";
 import { createLogger } from "./logger.ts";
+import { startTracing, stopTracing } from "./tracing.ts";
+
+const tracing = startTracing("market-open-orders-worker");
 
 function envNumber(name: string, fallback: number): number {
 	const raw = process.env[name];
@@ -37,6 +40,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 		logger.info({ signal }, "dispatch worker stopping");
 		await dispatcher.stop();
 		await pool.end();
+		await stopTracing(tracing); // flush buffered spans
 		process.exit(0);
 	});
 }
