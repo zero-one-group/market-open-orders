@@ -1,4 +1,8 @@
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
+import Fastify, {
+	type FastifyBaseLogger,
+	type FastifyInstance,
+	LogController,
+} from "fastify";
 import type pg from "pg";
 import type { Logger } from "pino";
 import { isDatabaseUnavailable, RETRY_AFTER_SECONDS } from "./errors.ts";
@@ -29,7 +33,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 		// Typed as Fastify's base logger so the app keeps its default type.
 		loggerInstance: (deps.logger ?? createLogger()) as FastifyBaseLogger,
 		// Every log line for a request carries its ID, as "requestId".
-		requestIdLogLabel: "requestId",
+		logController: new LogController({ requestIdLogLabel: "requestId" }),
 		genReqId: (req) => requestIdFrom(req.headers["x-request-id"]),
 		ajv: {
 			customOptions: {
