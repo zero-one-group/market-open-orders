@@ -56,6 +56,17 @@ test("a fill below the limit moves the cost to spent and releases the rest", asy
 		fill_price: "990",
 		fill_cost: "99149",
 	});
+	const view = await app.inject({
+		method: "GET",
+		url: `/orders/${id}`,
+		headers: { "x-user-id": "user-1" },
+	});
+	expect(view.json()).toMatchObject({
+		status: "FILLED",
+		reservedAmount: 100150,
+		fillPrice: 990,
+		fillCost: 99149,
+	});
 	const account = await pool.query(
 		"SELECT cash_available, cash_reserved, cash_spent FROM accounts",
 	);

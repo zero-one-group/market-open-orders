@@ -16,6 +16,9 @@ export type OrderView = {
 	limitPrice: number;
 	reservedAmount: number;
 	rejectReason: string | null;
+	/** Set once FILLED: the price paid and the total cost including fee. */
+	fillPrice: number | null;
+	fillCost: number | null;
 };
 
 type OrderRow = {
@@ -26,10 +29,12 @@ type OrderRow = {
 	limit_price: string;
 	reserved_amount: string;
 	reject_reason: string | null;
+	fill_price: string | null;
+	fill_cost: string | null;
 };
 
 const ORDER_COLUMNS =
-	"id, status, symbol, qty, limit_price, reserved_amount, reject_reason";
+	"id, status, symbol, qty, limit_price, reserved_amount, reject_reason, fill_price, fill_cost";
 
 export function toOrderView(row: OrderRow): OrderView {
 	return {
@@ -40,6 +45,8 @@ export function toOrderView(row: OrderRow): OrderView {
 		limitPrice: rupiahFromDb(row.limit_price),
 		reservedAmount: rupiahFromDb(row.reserved_amount),
 		rejectReason: row.reject_reason,
+		fillPrice: row.fill_price === null ? null : rupiahFromDb(row.fill_price),
+		fillCost: row.fill_cost === null ? null : rupiahFromDb(row.fill_cost),
 	};
 }
 
